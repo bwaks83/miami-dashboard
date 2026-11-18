@@ -4,4 +4,4 @@ Hosted on Vercel. The browser reads data through `/api/airtable`; the Airtable t
 
 Set `AIRTABLE_TOKEN` in the Vercel project's Production environment variables, then redeploy. Use a read-only token scoped to the dashboard base. Replace the previously embedded token, which exists in earlier public Git history.
 
-The diffuser chart is a historical snapshot through October 22, 2026.
+The diffuser chart reads Installed and Removed from Monthly RR History for completed 2026 months. NET starts from the fixed December 2025 closing balance of 205. December remains 1 installed and 6 removed. Missing or incomplete months stop the series; zero values must be entered explicitly.
