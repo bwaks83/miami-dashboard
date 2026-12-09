@@ -249,8 +249,8 @@
       <div class="group-kpis group-kpis-operations">
         <div class="panel kpi ops-primary"><div class="label">Active clients</div><div class="value" id="kpiClients">—</div><div class="sub" id="kpiClientsSub"></div></div>
         <div class="panel kpi ops-primary"><div class="label">Active diffusers</div><div class="value" id="kpiDiffusers">—</div><div class="sub" id="kpiDiffusersSub"></div></div>
-        <div class="panel kpi"><div class="label">Monthly scent consumption (mL)</div><div class="value" id="kpiAroma">—</div><div class="sub" id="kpiAromaSub"></div></div>
-        <div class="panel kpi"><div class="label">Diffusers installed this month</div><div class="value" id="kpiInstalls">—</div><div class="sub" id="kpiInstallsSub"></div></div>
+        <div class="panel kpi"><div class="label">Diffusers installed this year</div><div class="value" id="kpiInstalledYear">—</div><div class="sub" id="kpiInstalledYearSub"></div></div>
+        <div class="panel kpi"><div class="label">Business days per diffuser</div><div class="value" id="kpiDaysPerDiffuser">—</div><div class="sub">Weekdays divided by diffusers</div></div>
       </div>
     </div>
 
@@ -632,6 +632,26 @@ function getAromaPriceName(fields){
   return "Unspecified aroma";
 }
 
+function computeInstallationPace(installs, instant = new Date()){
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone:"America/New_York", year:"numeric", month:"numeric", day:"numeric"
+  }).formatToParts(instant).filter(p=>p.type!=="literal").map(p=>[p.type,Number(p.value)]));
+  const today = new Date(parts.year, parts.month-1, parts.day);
+  let weekdays = 0;
+  for(const day = new Date(parts.year,0,1); day<=today; day.setDate(day.getDate()+1)){
+    if(day.getDay()!==0 && day.getDay()!==6) weekdays++;
+  }
+  const completed = (installs || []).filter(record=>{
+    const fields = record.fields || {};
+    if(!fields.Date || !String(fields.Notes || "").toLowerCase().includes("done")) return false;
+    const date = new Date(fields.Date+"T00:00:00");
+    return date.getFullYear()===parts.year && date<=today;
+  });
+  const installed = completed.reduce((sum,r)=>sum+getNumberField(r.fields,"Diffusers"),0);
+  return {installed, weekdays, year:parts.year, completedCount:completed.length,
+    daysPerDiffuser:installed>0?weekdays/installed:null};
+}
+
 function computeKPIs({clients, profit, invoices, installs, payments, aromaSales, consumption, aromaPrices, diffusersList, commissions, rrHistory}){
   const now = new Date();
   const yearStart = new Date(now.getFullYear(),0,1);
@@ -841,6 +861,7 @@ function computeKPIs({clients, profit, invoices, installs, payments, aromaSales,
     .slice(0,10);
 
   return {
+    installationPace: computeInstallationPace(installs),
     totalClients,
     totalDiffusers,
     mrr,
@@ -885,23 +906,16 @@ function render(k){
   document.getElementById("kpiARRSub").textContent =
     `RR forecast includes ${fmtMoney(k.upcomingInstallationRrAdded)} from upcoming installation fees`;
 
-  document.getElementById("kpiAroma").textContent    = `${k.aromaL.toLocaleString(CONFIG.DATE_LOCALE,{maximumFractionDigits:0})}`;
-  document.getElementById("kpiAromaSub").textContent = `${k.aromaConsumptionCount} records in Aroma Prices`;
+  document.getElementById("kpiInstalledYear").textContent = fmtNum(k.installationPace.installed);
+  document.getElementById("kpiInstalledYearSub").textContent = `${fmtNum(k.installationPace.completedCount)} completed installations in ${k.installationPace.year}`;
+  document.getElementById("kpiDaysPerDiffuser").textContent = k.installationPace.daysPerDiffuser===null ? "—"
+    : new Intl.NumberFormat(CONFIG.LOCALE,{minimumFractionDigits:2,maximumFractionDigits:2}).format(k.installationPace.daysPerDiffuser);
   document.getElementById("kpiAromaSales").textContent = fmtMoney(k.aromaSalesTotal);
   document.getElementById("kpiAromaSalesSub").textContent = `${k.aromaSalesCount} sales recorded`;
   document.getElementById("kpiAromaCost").textContent = fmtMoney(k.aromaCostMonth);
   document.getElementById("kpiAromaCostSub").textContent = `${k.aromaCostCount} records in Diffusers List`;
   document.getElementById("kpiInvoices").textContent = fmtMoney(k.openTotal);
   document.getElementById("kpiInvoicesSub").textContent = `${k.openCount} unpaid invoices`;
-  // Monthly comparison
-  const delta = k.diffMonth - k.diffPrevMonth;
-  const pct = k.diffPrevMonth ? (delta/k.diffPrevMonth*100) : (k.diffMonth?100:0);
-  const cls = delta>0?"delta-up":delta<0?"delta-down":"delta-flat";
-  const arrow = delta>0?"▲":delta<0?"▼":"▬";
-  document.getElementById("kpiInstalls").textContent = fmtNum(k.diffMonth);
-  document.getElementById("kpiInstallsSub").innerHTML =
-    `<span class="${cls}">${arrow} ${delta>=0?"+":""}${delta} (${pct.toFixed(0)}%)</span> vs last month (${k.diffPrevMonth})`;
-
   // Scheduled installations
   const nextBody = document.getElementById("tblNext");
   nextBody.innerHTML = k.upcoming.length===0
