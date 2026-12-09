@@ -1020,9 +1020,10 @@ function renderDiffuserHistory(records){
   const rows = buildDiffuserHistory(records);
   const last = rows[rows.length-1];
   document.getElementById("diffuserHistoryPeriod").textContent = rows.length>1
-    ? `Through ${last.month} 2026` : "Awaiting monthly history";
+    ? `Closed months through ${last.month} 2026` : "Awaiting monthly history";
+  const cutoff = rows.length>1 ? `through ${last.month} 2026` : "· awaiting monthly history";
   document.getElementById("diffuserHistorySummary").innerHTML =
-    `<div class="history-note">Starting base<strong>${DIFFUSER_OPENING}</strong></div><div class="history-note">Installed in 2026<strong>${last.gross-DIFFUSER_OPENING}</strong></div><div class="history-note">Removed in 2026<strong>${last.cumulativeRemoved}</strong></div><div class="history-note">NET · ${last.month}${rows.length>1?" 2026":""}<strong>${last.active}</strong></div>`;
+    `<div class="history-note">Starting base<strong>${DIFFUSER_OPENING}</strong></div><div class="history-note">Installed ${cutoff}<strong>${last.gross-DIFFUSER_OPENING}</strong></div><div class="history-note">Removed ${cutoff}<strong>${last.cumulativeRemoved}</strong></div><div class="history-note">NET · ${last.month}${rows.length>1?" 2026":""}<strong>${last.active}</strong></div>`;
   const width=1120, height=360, left=65, right=85, top=42, bottom=55;
   const monthlyMax=Math.max(5,Math.ceil(Math.max(...rows.flatMap(r=>[r.installed,r.removed]))/5)*5);
   const netMax=Math.max(50,Math.ceil(Math.max(DIFFUSER_OPENING,...rows.map(r=>r.active))/50)*50);
