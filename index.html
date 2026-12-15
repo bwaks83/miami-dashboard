@@ -824,9 +824,15 @@ function computeKPIs({clients, profit, invoices, installs, payments, aromaSales,
     .filter(r=>{const d=new Date(r.fields.Date+"T00:00:00");return d>=prevMonthStart && d<monthStart;})
     .reduce((a,r)=>a+(r.fields.Diffusers||0),0);
 
+  // Display only confirmed/expected services and retrievals; hide unconfirmed rows.
   // Scheduled installations: future date AND not "done"
   const upcoming = serviceRecords
     .filter(r=>r.fields.Date && !isDone(r))
+    .filter(r=>{
+      const status=String(r.fields.Notes||"").trim().toLowerCase().replace(/\s+/g," ");
+      if(["to be confirmed","te bo confirmed"].includes(status)) return false;
+      return status==="confirmed" || status==="expected" || isRemoval(r);
+    })
     .filter(r=>new Date(r.fields.Date+"T00:00:00") >= new Date(now.getFullYear(),now.getMonth(),now.getDate()))
     .sort((a,b)=>new Date(a.fields.Date) - new Date(b.fields.Date));
 
