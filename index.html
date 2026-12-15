@@ -178,6 +178,7 @@
     color:var(--bad);background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);
     padding:14px 16px;border-radius:10px;margin-bottom:16px;font-size:14px;
   }
+  .install-table .removal-row td,.install-table .removal-row .badge{color:var(--bad)}
   .legend{font-size:12px;color:var(--muted);margin-top:6px}
 
   .history-header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
@@ -290,10 +291,10 @@
 
   <section class="row">
     <div class="panel">
-      <h2>Scheduled installations</h2>
+      <h2>Scheduled installations and removals</h2>
       <table class="install-table">
-        <thead><tr><th>Client</th><th>Date</th><th class="num">Diffusers</th><th>Status</th></tr></thead>
-        <tbody id="tblNext"><tr><td colspan="4" class="skeleton">Loading…</td></tr></tbody>
+        <thead><tr><th>Client</th><th>Date</th><th class="num">Diffusers</th><th>Tipo</th><th>Status</th></tr></thead>
+        <tbody id="tblNext"><tr><td colspan="5" class="skeleton">Loading…</td></tr></tbody>
       </table>
     </div>
     <div class="panel">
@@ -632,6 +633,12 @@ function getAromaPriceName(fields){
   return "Unspecified aroma";
 }
 
+function isRemoval(record){
+  const value = record.fields?.Tipo;
+  return String(typeof value==="object" && value!==null ? value.name : value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase()==="remocao";
+}
+
 function computeInstallationPace(installs, instant = new Date()){
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
     timeZone:"America/New_York", year:"numeric", month:"numeric", day:"numeric"
@@ -643,7 +650,7 @@ function computeInstallationPace(installs, instant = new Date()){
   }
   const completed = (installs || []).filter(record=>{
     const fields = record.fields || {};
-    if(!fields.Date || !String(fields.Notes || "").toLowerCase().includes("done")) return false;
+    if(isRemoval(record) || !fields.Date || !String(fields.Notes || "").toLowerCase().includes("done")) return false;
     const date = new Date(fields.Date+"T00:00:00");
     return date.getFullYear()===parts.year && date<=today;
   });
@@ -653,6 +660,8 @@ function computeInstallationPace(installs, instant = new Date()){
 }
 
 function computeKPIs({clients, profit, invoices, installs, payments, aromaSales, consumption, aromaPrices, diffusersList, commissions, rrHistory}){
+  const serviceRecords = installs;
+  installs = installs.filter(record=>!isRemoval(record));
   const now = new Date();
   const yearStart = new Date(now.getFullYear(),0,1);
   const monthStart = new Date(now.getFullYear(),now.getMonth(),1);
@@ -816,13 +825,13 @@ function computeKPIs({clients, profit, invoices, installs, payments, aromaSales,
     .reduce((a,r)=>a+(r.fields.Diffusers||0),0);
 
   // Scheduled installations: future date AND not "done"
-  const upcoming = installs
+  const upcoming = serviceRecords
     .filter(r=>r.fields.Date && !isDone(r))
     .filter(r=>new Date(r.fields.Date+"T00:00:00") >= new Date(now.getFullYear(),now.getMonth(),now.getDate()))
     .sort((a,b)=>new Date(a.fields.Date) - new Date(b.fields.Date));
 
   // Top clients by RR — keeps the same number of rows as scheduled installations
-  const topClientsLimit = upcoming.length;
+  const topClientsLimit = upcoming.filter(record=>!isRemoval(record)).length;
   const topClients = [...activeClients]
     .map(r=>({
       name: (r.fields.Client||"").split("\n")[0],
@@ -919,13 +928,14 @@ function render(k){
   // Scheduled installations
   const nextBody = document.getElementById("tblNext");
   nextBody.innerHTML = k.upcoming.length===0
-    ? `<tr><td colspan="4" class="skeleton">No scheduled installations.</td></tr>`
+    ? `<tr><td colspan="5" class="skeleton">No scheduled installations or removals.</td></tr>`
     : k.upcoming.map(r=>{
         const status = (r.fields.Notes||"").trim() || "—";
-        return `<tr>
+        return `<tr${isRemoval(r)?' class="removal-row"':""}>
           <td>${escapeHtml(r.fields.Name||"—")}</td>
           <td>${fmtDate(r.fields.Date)}</td>
           <td class="num">${fmtNum(r.fields.Diffusers||0)}</td>
+          <td>${isRemoval(r)?"Remoção":"Instalação"}</td>
           <td><span class="badge">${escapeHtml(status)}</span></td>
         </tr>`;
       }).join("");
@@ -1067,7 +1077,7 @@ async function load(){
         "fields[]":["Invoice Number","Amount","Amount Paid","System Status","Invoice date","Service period"]
       }),
       airtableFetchAll(CONFIG.TABLE_INSTALLS, {
-        "fields[]":["Name","Date","Diffusers","Monthly Fee","Notes","Value"]
+        "fields[]":["Name","Date","Diffusers","Monthly Fee","Notes","Value","Tipo"]
       }),
       airtableFetchAll(CONFIG.TABLE_PAYMENTS, {
         "fields[]":["Date","Amount Paid"]
