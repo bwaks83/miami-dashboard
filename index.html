@@ -1041,7 +1041,8 @@ function renderDiffuserHistory(records){
   document.getElementById("diffuserHistorySummary").innerHTML =
     `<div class="history-note">NET active · ${last.month}${rows.length>1?" 2026":""}<strong>${fmtNum(last.active)}</strong></div><div class="history-note">Monthly Recurring Revenue · ${last.month}${rows.length>1?" 2026":""}<strong>${last.mrr===null?"—":fmtMoney(last.mrr)}</strong></div>`;
   const width=1120, height=360, left=65, right=85, top=42, bottom=55;
-  const mrrMax=Math.max(5000,Math.ceil(Math.max(0,...rows.map(r=>r.mrr??0))/5000)*5000);
+  // Give the independent MRR axis headroom so both trends stay visually distinct.
+  const mrrMax=Math.max(5000,Math.ceil(Math.max(0,...rows.map(r=>r.mrr??0))*1.7/5000)*5000);
   const netMax=Math.max(50,Math.ceil(Math.max(DIFFUSER_OPENING,...rows.map(r=>r.active))/50)*50);
   const x=i=>left+i*(width-left-right)/Math.max(1,rows.length-1);
   const y=(value,maximum)=>height-bottom-value*(height-top-bottom)/maximum;
