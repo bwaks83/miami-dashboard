@@ -284,7 +284,7 @@
         <span class="badge" id="diffuserHistoryPeriod">Loading monthly history…</span>
       </div>
       <div class="history-summary" id="diffuserHistorySummary"></div>
-      <div class="history-legend"><span class="history-key">Monthly Recurring Revenue</span><span class="history-key net">NET active diffusers</span></div>
+      <div class="history-legend"><span class="history-key">Monthly Recurring Revenue</span><span class="history-key net">NET active diffusers</span><span style="color:#c5b8ff">┄ MRR forecast</span><span style="color:#ffb86b">┄ NET forecast</span></div>
       <div class="history-scroll" id="diffuserHistoryChart"></div>
     </div>
   </section>
@@ -1039,7 +1039,29 @@ function buildDiffuserHistory(records, now = new Date(), live = null){
   }
   return rows;
 }
-function renderDiffuserHistory(records, live){
+// User-provided fees are fallbacks until the corresponding Airtable fields are filled.
+const PROJECTION_FEE_FALLBACKS = {recTLMvDBIeLrt5Qn:175, recY4PjUpNLyInswC:170};
+function projectNextMonth(live, services, now=new Date()){
+  const end=new Date(now.getFullYear(),now.getMonth()+2,1);
+  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  let active=live.totalDiffusers, mrr=live.mrr, missingFees=0, missingQuantities=0;
+  for(const record of services || []){
+    const f=record.fields || {}, status=String(f.Notes||"").trim().toLowerCase();
+    const date=f.Date?new Date(f.Date+"T00:00:00"):null;
+    if(!date || date<today || date>=end || !["confirmed","expected"].includes(status))continue;
+    const count=getNumberField(f,"Diffusers");
+    if(count<=0){missingQuantities++;continue;}
+    const sign=isRemoval(record)?-1:1;
+    active+=sign*count;
+    const fee=typeof f["Monthly Fee"]==="number"?f["Monthly Fee"]:PROJECTION_FEE_FALLBACKS[record.id];
+    if(!Number.isFinite(fee)){missingFees++;continue;}
+    mrr+=sign*count*fee;
+  }
+  const date=new Date(now.getFullYear(),now.getMonth()+1,1);
+  return {month:date.toLocaleDateString(CONFIG.DATE_LOCALE,{month:"short"})+" "+date.getFullYear(),
+    active,mrr:missingFees?null:mrr,projected:true,missingFees,missingQuantities};
+}
+function renderDiffuserHistory(records, live, services){
   const rows = buildDiffuserHistory(records, new Date(), live).slice(1);
   if(!rows.length){
     document.getElementById("diffuserHistoryPeriod").textContent="Awaiting monthly history";
@@ -1052,6 +1074,12 @@ function renderDiffuserHistory(records, live){
     ? (last.partial ? `${last.month} 2026 · month to date` : `Closed months through ${last.month} 2026`) : "Awaiting monthly history";
   document.getElementById("diffuserHistorySummary").innerHTML =
     `<div class="history-note">NET active · ${last.month}${rows.length>0?" 2026":""}<strong>${fmtNum(last.active)}</strong></div><div class="history-note">Monthly Recurring Revenue · ${last.month}${rows.length>0?" 2026":""}<strong>${last.mrr===null?"—":fmtMoney(last.mrr)}</strong></div>`;
+  if(last.partial && live){
+    const projection=projectNextMonth(live,services);
+    rows.push(projection);
+    document.getElementById("diffuserHistoryPeriod").textContent+=` · ${projection.month} forecast`;
+  }
+  const endpoint=rows[rows.length-1];
   const width=1120, height=360, left=65, right=85, top=42, bottom=55;
   // Give the independent MRR axis headroom so both trends stay visually distinct.
   const mrrMax=Math.max(5000,Math.ceil(Math.max(0,...rows.map(r=>r.mrr??0))*1.7/5000)*5000);
@@ -1066,20 +1094,25 @@ function renderDiffuserHistory(records, live){
     const format=value=>key==="mrr"?fmtMoney(value):fmtNum(value);
     const segments=[];let points=[];
     rows.forEach((r,i)=>{
+      if(r.projected)return;
       if(r[key]===null){if(points.length)segments.push(points);points=[];}
       else points.push(`${x(i)},${y(r[key],maximum)}`);
     });
     if(points.length)segments.push(points);
-    return segments.map(segment=>`<polyline points="${segment.join(" ")}" fill="none" stroke="${color}" stroke-width="3"/>`).join("")+
-      rows.map((r,i)=>r[key]===null?"":`<circle cx="${x(i)}" cy="${y(r[key],maximum)}" r="5" fill="${color}" tabindex="0"><title>${r.month}${r.partial?" (month to date)":""}: ${label} ${key==="mrr"?fmtMoney2(r[key]):fmtNum(r[key])}</title></circle><text x="${x(i)}" y="${y(r[key],maximum)+(key==="mrr"?20:-12)}" text-anchor="middle" fill="${color}" font-weight="600" stroke="#171a21" stroke-width="4" paint-order="stroke">${format(r[key])}</text>`).join("");
+    const projected=rows[rows.length-1],previous=rows[rows.length-2];
+    const forecastColor=key==="mrr"?"#c5b8ff":"#ffb86b";
+    const forecast=projected.projected && projected[key]!==null && previous?.[key]!=null
+      ? `<polyline points="${x(rows.length-2)},${y(previous[key],maximum)} ${x(rows.length-1)},${y(projected[key],maximum)}" fill="none" stroke="${forecastColor}" stroke-width="3" stroke-dasharray="7 5"/>`:"";
+    return forecast+segments.map(segment=>`<polyline points="${segment.join(" ")}" fill="none" stroke="${color}" stroke-width="3"/>`).join("")+
+      rows.map((r,i)=>r[key]===null?"":`<circle cx="${x(i)}" cy="${y(r[key],maximum)}" r="5" fill="${r.projected?forecastColor:color}" tabindex="0"><title>${r.month}${r.projected?" (forecast; Confirmed/Expected, known quantities; full monthly fees)":""}${r.partial?" (month to date)":""}: ${label} ${key==="mrr"?fmtMoney2(r[key]):fmtNum(r[key])}</title></circle><text x="${x(i)}" y="${y(r[key],maximum)+(key==="mrr"?20:-12)}" text-anchor="middle" fill="${r.projected?forecastColor:color}" font-weight="600" stroke="#171a21" stroke-width="4" paint-order="stroke">${format(r[key])}</text>`).join("");
   };
   document.getElementById("diffuserHistoryChart").innerHTML =
     `<svg class="history-chart" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="historyTitle historyDescription" style="font-family:inherit;font-size:12px;fill:#8a93a6">
-    <title id="historyTitle">Monthly recurring revenue and NET active diffusers, January 2026 through ${last.month}${rows.length>0?" 2026":""}</title>
+    <title id="historyTitle">Monthly recurring revenue and NET active diffusers, January 2026 through ${endpoint.month}${endpoint.projected?" (forecast)":" 2026"}</title>
     <desc id="historyDescription">Left axis: monthly recurring revenue in USD. Right axis: NET active diffusers, reaching ${last.active} in ${last.month}.</desc>
     <text x="${left}" y="16" fill="#6aa9ff">Monthly Recurring Revenue · USD</text><text x="${width-right}" y="16" text-anchor="end" fill="#3ddc97">NET active · diffusers</text>${grid}
-    ${rows.map((r,i)=>`<text x="${x(i)}" y="${height-bottom+24}" text-anchor="middle">${r.month}${r.partial?"*":""}</text>`).join("")}
-    <text x="${width/2}" y="${height-5}" text-anchor="middle">Month · Jan – ${last.month} 2026</text>
+    ${rows.map((r,i)=>`<text x="${x(i)}" y="${height-bottom+24}" text-anchor="middle">${r.month}${r.projected?" (P)":r.partial?"*":""}</text>`).join("")}
+    <text x="${width/2}" y="${height-5}" text-anchor="middle">Month · Jan 2026 – ${endpoint.month}${endpoint.projected?" (forecast)":" 2026"}</text>
     ${series("mrr","#6aa9ff","MRR",mrrMax)}${series("active","#3ddc97","NET active",netMax)}
     </svg>`;
 }
@@ -1127,7 +1160,7 @@ async function load(){
     ]);
     const k = computeKPIs({clients, profit, invoices, installs, payments, aromaSales, consumption, aromaPrices, diffusersList, commissions, rrHistory});
     render(k);
-    renderDiffuserHistory(rrHistory, k);
+    renderDiffuserHistory(rrHistory, k, installs);
   }catch(e){
     console.error(e);
     document.getElementById("errorBox").innerHTML = `<div class="error"><strong>Load error:</strong> ${escapeHtml(e.message)}</div>`;
