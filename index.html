@@ -1040,12 +1040,18 @@ function buildDiffuserHistory(records, now = new Date(), live = null){
   return rows;
 }
 function renderDiffuserHistory(records, live){
-  const rows = buildDiffuserHistory(records, new Date(), live);
+  const rows = buildDiffuserHistory(records, new Date(), live).slice(1);
+  if(!rows.length){
+    document.getElementById("diffuserHistoryPeriod").textContent="Awaiting monthly history";
+    document.getElementById("diffuserHistorySummary").innerHTML="";
+    document.getElementById("diffuserHistoryChart").innerHTML="";
+    return;
+  }
   const last = rows[rows.length-1];
-  document.getElementById("diffuserHistoryPeriod").textContent = rows.length>1
+  document.getElementById("diffuserHistoryPeriod").textContent = rows.length>0
     ? (last.partial ? `${last.month} 2026 · month to date` : `Closed months through ${last.month} 2026`) : "Awaiting monthly history";
   document.getElementById("diffuserHistorySummary").innerHTML =
-    `<div class="history-note">NET active · ${last.month}${rows.length>1?" 2026":""}<strong>${fmtNum(last.active)}</strong></div><div class="history-note">Monthly Recurring Revenue · ${last.month}${rows.length>1?" 2026":""}<strong>${last.mrr===null?"—":fmtMoney(last.mrr)}</strong></div>`;
+    `<div class="history-note">NET active · ${last.month}${rows.length>0?" 2026":""}<strong>${fmtNum(last.active)}</strong></div><div class="history-note">Monthly Recurring Revenue · ${last.month}${rows.length>0?" 2026":""}<strong>${last.mrr===null?"—":fmtMoney(last.mrr)}</strong></div>`;
   const width=1120, height=360, left=65, right=85, top=42, bottom=55;
   // Give the independent MRR axis headroom so both trends stay visually distinct.
   const mrrMax=Math.max(5000,Math.ceil(Math.max(0,...rows.map(r=>r.mrr??0))*1.7/5000)*5000);
@@ -1069,11 +1075,11 @@ function renderDiffuserHistory(records, live){
   };
   document.getElementById("diffuserHistoryChart").innerHTML =
     `<svg class="history-chart" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="historyTitle historyDescription" style="font-family:inherit;font-size:12px;fill:#8a93a6">
-    <title id="historyTitle">Monthly recurring revenue and NET active diffusers, December 2025 through ${last.month}${rows.length>1?" 2026":""}</title>
-    <desc id="historyDescription">Left axis: monthly recurring revenue in USD. Right axis: NET active diffusers, starting at ${DIFFUSER_OPENING} in December 2025 and reaching ${last.active} in ${last.month}.</desc>
+    <title id="historyTitle">Monthly recurring revenue and NET active diffusers, January 2026 through ${last.month}${rows.length>0?" 2026":""}</title>
+    <desc id="historyDescription">Left axis: monthly recurring revenue in USD. Right axis: NET active diffusers, reaching ${last.active} in ${last.month}.</desc>
     <text x="${left}" y="16" fill="#6aa9ff">Monthly Recurring Revenue · USD</text><text x="${width-right}" y="16" text-anchor="end" fill="#3ddc97">NET active · diffusers</text>${grid}
     ${rows.map((r,i)=>`<text x="${x(i)}" y="${height-bottom+24}" text-anchor="middle">${r.month}${r.partial?"*":""}</text>`).join("")}
-    <text x="${width/2}" y="${height-5}" text-anchor="middle">Month · Dec 2025${rows.length>1?` – ${last.month} 2026`:""}</text>
+    <text x="${width/2}" y="${height-5}" text-anchor="middle">Month · Jan – ${last.month} 2026</text>
     ${series("mrr","#6aa9ff","MRR",mrrMax)}${series("active","#3ddc97","NET active",netMax)}
     </svg>`;
 }
