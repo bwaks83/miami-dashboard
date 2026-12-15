@@ -935,7 +935,7 @@ function render(k){
           <td>${escapeHtml(r.fields.Name||"—")}</td>
           <td>${fmtDate(r.fields.Date)}</td>
           <td class="num">${fmtNum(r.fields.Diffusers||0)}</td>
-          <td>${isRemoval(r)?"Remoção":"Instalação"}</td>
+          <td>${isRemoval(r)?"Retreival":"Instalação"}</td>
           <td><span class="badge">${escapeHtml(status)}</span></td>
         </tr>`;
       }).join("");
